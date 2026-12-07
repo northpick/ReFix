@@ -1,0 +1,35 @@
+name: Build ReFix EOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup x64 MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Clean prebuilt EOS DLLs
+        shell: cmd
+        run: |
+          del /q /s EOSSDK-Win64-Shipping.dll RedboneEOS.dll 2>nul
+          exit /b 0
+
+      - name: Run build.bat
+        shell: cmd
+        run: build.bat < nul
+
+      - name: Upload compiled EOS DLLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReFix-EOS-Patched
+          if-no-files-found: error
+          path: |
+            **/EOSSDK-Win64-Shipping.dll
+            **/RedboneEOS.dll
