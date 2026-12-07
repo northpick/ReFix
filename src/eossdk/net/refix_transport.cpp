@@ -40,6 +40,11 @@ namespace {
 
 // Best-effort local IPv4 with adapter scoring to penalize virtual adapters (e.g. VirtualBox)
 uint32_t DiscoverLocalIpv4() {
+    std::string forcedIp = Config::Get().GetString("Network", "LocalIP", "");
+if (!forcedIp.empty()) {
+    uint32_t addr = inet_addr(forcedIp.c_str());
+    if (addr != INADDR_NONE && addr != 0) return addr;
+}
     ULONG outBufLen = 15000;
     std::vector<uint8_t> buffer(outBufLen);
     PIP_ADAPTER_ADDRESSES pAddresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
