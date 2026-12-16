@@ -65,15 +65,80 @@ std::string TextFontPath(bool bold) {
 
 const ImWchar* TextRanges() {
     static const ImWchar ranges[] = {
-        0x0020, 0x00FF, // Basic Latin + Latin-1 (á é í ó ú ñ ¿ ¡)
-        0x0100, 0x024F, // Latin Extended-A/B
+        0x0020, 0x00FF, // Basic Latin + Latin-1
+        0x0100, 0x024F, // Latin Extended-A/B (Polish, Turkish, etc.)
         0x0370, 0x03FF, // Greek
-        0x0400, 0x04FF, // Cyrillic
-        0x2000, 0x206F, // punctuation (…, –, ·)
-        0x20AC, 0x20AC,
+        0x0400, 0x052F, // Cyrillic + Cyrillic Supplement (Russian, Ukrainian)
+        0x1E00, 0x1EFF, // Latin Extended Additional
+        0x2000, 0x206F, // General Punctuation
+        0x20AC, 0x20AC, // Euro sign
+        0x3000, 0x303F, // CJK Symbols and Punctuation
+        0xFF00, 0xFFEF, // Halfwidth and Fullwidth Forms
         0,
     };
     return ranges;
+}
+
+std::string ReadConfiguredSteamLanguage() {
+    char exe[MAX_PATH] = {};
+    if (GetModuleFileNameA(nullptr, exe, MAX_PATH) == 0) return "english";
+    std::string dir(exe);
+    const size_t slash = dir.find_last_of("\\/");
+    std::string ini = (slash == std::string::npos ? std::string() : dir.substr(0, slash + 1)) + "ReFix.ini";
+    char lang[64] = {};
+    GetPrivateProfileStringA("Steam", "Language", "english", lang, sizeof(lang), ini.c_str());
+    return std::string(lang);
+}
+
+std::string FirstExistingFont(std::initializer_list<const char*> candidates) {
+    for (const char* name : candidates) {
+        const std::string p = FontPath(name);
+        if (Exists(p)) return p;
+    }
+    return {};
+}
+
+void MergeMultilingualFonts(ImGuiIO& io, float px, bool bold) {
+    const std::string lang = ReadConfiguredSteamLanguage();
+
+    auto merge = [&](const std::string& path, const ImWchar* ranges) {
+        if (path.empty() || !ranges) return;
+        ImFontConfig mc;
+        mc.MergeMode = true;
+        mc.SizePixels = std::round(px);
+        mc.OversampleH = 1;
+        mc.OversampleV = 1;
+        mc.PixelSnapH = true;
+        io.Fonts->AddFontFromFileTTF(path.c_str(), mc.SizePixels, &mc, ranges);
+    };
+
+    const std::string scFont = bold
+        ? FirstExistingFont({ "msyhbd.ttc", "msyh.ttc", "simhei.ttf", "simsun.ttc" })
+        : FirstExistingFont({ "msyh.ttc", "simhei.ttf", "simsun.ttc" });
+
+    if (_stricmp(lang.c_str(), "tchinese") == 0 || _stricmp(lang.c_str(), "zh-tw") == 0) {
+        const std::string tcFont = bold
+            ? FirstExistingFont({ "msjhbd.ttc", "msjh.ttc", "msyhbd.ttc", "msyh.ttc" })
+            : FirstExistingFont({ "msjh.ttc", "msyh.ttc", "mingliu.ttc" });
+        merge(tcFont, io.Fonts->GetGlyphRangesChineseFull());
+    } else if (_strnicmp(lang.c_str(), "japanese", 8) == 0 || _stricmp(lang.c_str(), "ja") == 0) {
+        const std::string jpFont = bold
+            ? FirstExistingFont({ "YuGothB.ttc", "meiryob.ttc", "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc" })
+            : FirstExistingFont({ "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc" });
+        merge(jpFont.empty() ? scFont : jpFont, io.Fonts->GetGlyphRangesJapanese());
+    } else if (_strnicmp(lang.c_str(), "korea", 5) == 0 || _stricmp(lang.c_str(), "ko") == 0) {
+        const std::string krFont = bold
+            ? FirstExistingFont({ "malgunbd.ttf", "malgun.ttf", "gulim.ttc" })
+            : FirstExistingFont({ "malgun.ttf", "gulim.ttc" });
+        merge(krFont, io.Fonts->GetGlyphRangesKorean());
+        merge(scFont, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+    } else if (_strnicmp(lang.c_str(), "thai", 4) == 0 || _stricmp(lang.c_str(), "th") == 0) {
+        const std::string thFont = FirstExistingFont({ "leelawui.ttf", "tahoma.ttf", "cordia.ttf" });
+        merge(thFont, io.Fonts->GetGlyphRangesThai());
+        merge(scFont, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+    } else {
+        merge(scFont, io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
+    }
 }
 
 const ImWchar* IconRanges() {
@@ -90,7 +155,7 @@ ImFont* AddIconFont(const std::string& path, float px, ImFontConfig& cfg) {
                                           px, &cfg, IconRanges());
 }
 
-ImFont* AddFont(const std::string& text, const std::string& icons, float px, float iconPx) {
+ImFont* AddFont(const std::string& text, const std::string& icons, float px, float iconPx, bool bold = false) {
     ImGuiIO& io = ImGui::GetIO();
     ImFontConfig cfg;
     cfg.SizePixels = std::round(px);
@@ -100,6 +165,7 @@ ImFont* AddFont(const std::string& text, const std::string& icons, float px, flo
     ImFont* f = !text.empty() ? io.Fonts->AddFontFromFileTTF(text.c_str(), cfg.SizePixels, &cfg, TextRanges()) : nullptr;
     // Preserve the requested size and hierarchy even in a minimal Wine prefix.
     if (!f) f = io.Fonts->AddFontDefault(&cfg);
+    MergeMultilingualFonts(io, px, bold);
     ImFontConfig ic;
     ic.MergeMode = true;
     ic.PixelSnapH = true;
@@ -188,11 +254,11 @@ void BuildFonts(float scale) {
     const std::string regular = TextFontPath(false);
     const std::string semibold = TextFontPath(true);
     const std::string icons = SystemIconFontPath();
-    g_fonts.body = AddFont(regular, icons, 16.0f * scale, 16.0f * scale);
-    g_fonts.caption = AddFont(regular, icons, 15.0f * scale, 14.5f * scale);
-    g_fonts.strong = AddFont(semibold, icons, 16.0f * scale, 16.0f * scale);
-    g_fonts.heading = AddFont(semibold, icons, 20.0f * scale, 19.0f * scale);
-    g_fonts.title = AddFont(semibold, icons, 28.0f * scale, 26.0f * scale);
+    g_fonts.body = AddFont(regular, icons, 16.0f * scale, 16.0f * scale, false);
+    g_fonts.caption = AddFont(regular, icons, 15.0f * scale, 14.5f * scale, false);
+    g_fonts.strong = AddFont(semibold, icons, 16.0f * scale, 16.0f * scale, true);
+    g_fonts.heading = AddFont(semibold, icons, 20.0f * scale, 19.0f * scale, true);
+    g_fonts.title = AddFont(semibold, icons, 28.0f * scale, 26.0f * scale, true);
     {
         ImFontConfig cfg;
         cfg.PixelSnapH = true;
