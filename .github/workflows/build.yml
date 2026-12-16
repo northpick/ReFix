@@ -1,0 +1,37 @@
+name: Build ReFix (16-Language Achievements)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build ReFix LAN & Mixed binaries
+        shell: cmd
+        run: call build.bat
+
+      - name: Package compiled binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/lan, dist/lan_offline | Out-Null
+          Copy-Item -Force bin/lan/steam_api64.dll dist/lan/
+          Copy-Item -Force bin/lan/winmm.dll dist/lan/
+          Copy-Item -Force bin/lan/winhttp.dll dist/lan/
+          Copy-Item -Force bin/lan/EOSSDK-Win64-Shipping.dll dist/lan/
+          Copy-Item -Force bin/lan/RedboneEOS.dll dist/lan/
+          if (Test-Path bin/lan/refix_steamhost64.exe) { Copy-Item -Force bin/lan/refix_steamhost64.exe dist/lan/ }
+          if (Test-Path bin/lan/refix_eac_bypass.exe) { Copy-Item -Force bin/lan/refix_eac_bypass.exe dist/lan/ }
+          if (Test-Path bin/lan_offline/steam_api64.dll) { Copy-Item -Force bin/lan_offline/steam_api64.dll dist/lan_offline/ }
+
+      - name: Upload ReFix-16Lang-Binaries artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReFix-16Lang-Binaries
+          path: dist/
+          retention-days: 30
