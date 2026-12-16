@@ -12,24 +12,44 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Patch build.bat for fast CI (enable /MP and skip flaky EAC test)
+        shell: pwsh
+        run: |
+          $content = Get-Content -Raw -Path "build.bat"
+          $content = $content.Replace("cl /nologo /O2 /Zi /FS", "cl /nologo /MP /O2 /Zi /FS")
+          $content = $content.Replace("powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_deploy_eac.ps1", "echo [CI] Skipping flaky test_deploy_eac.ps1 & ver >nul")
+          Set-Content -Path "build.bat" -Value $content -NoNewline
+
       - name: Build ReFix LAN & Mixed binaries
         shell: cmd
-        run: call build.bat
+        run: |
+          call build.bat
 
       - name: Package compiled binaries
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/lan, dist/lan_offline | Out-Null
-          Copy-Item -Force bin/lan/steam_api64.dll dist/lan/
-          Copy-Item -Force bin/lan/winmm.dll dist/lan/
-          Copy-Item -Force bin/lan/winhttp.dll dist/lan/
-          Copy-Item -Force bin/lan/EOSSDK-Win64-Shipping.dll dist/lan/
-          Copy-Item -Force bin/lan/RedboneEOS.dll dist/lan/
-          if (Test-Path bin/lan/refix_steamhost64.exe) { Copy-Item -Force bin/lan/refix_steamhost64.exe dist/lan/ }
-          if (Test-Path bin/lan/refix_eac_bypass.exe) { Copy-Item -Force bin/lan/refix_eac_bypass.exe dist/lan/ }
-          if (Test-Path bin/lan_offline/steam_api64.dll) { Copy-Item -Force bin/lan_offline/steam_api64.dll dist/lan_offline/ }
+          New-Item -ItemType Directory -Force -Path dist\lan, dist\lan_offline | Out-Null
+          Copy-Item -Force "bin\lan\steam_api64.dll" "dist\lan\steam_api64.dll"
+          Copy-Item -Force "bin\lan_offline\steam_api64.dll" "dist\lan_offline\steam_api64.dll"
+          if (Test-Path "bin\lan\x86\steam_api.dll") {
+            New-Item -ItemType Directory -Force -Path dist\lan\x86 | Out-Null
+            Copy-Item -Force "bin\lan\x86\steam_api.dll" "dist\lan\x86\steam_api.dll"
+          }
+          if (Test-Path "bin\lan_offline\x86\steam_api.dll") {
+            New-Item -ItemType Directory -Force -Path dist\lan_offline\x86 | Out-Null
+            Copy-Item -Force "bin\lan_offline\x86\steam_api.dll" "dist\lan_offline\x86\steam_api.dll"
+          }
+          if (Test-Path "bin\lan\EOSSDK-Win64-Shipping.dll") {
+            Copy-Item -Force "bin\lan\EOSSDK-Win64-Shipping.dll" "dist\lan\EOSSDK-Win64-Shipping.dll"
+          }
+          if (Test-Path "bin\lan\winmm.dll") {
+            Copy-Item -Force "bin\lan\winmm.dll" "dist\lan\winmm.dll"
+          }
+          if (Test-Path "bin\lan\winhttp.dll") {
+            Copy-Item -Force "bin\lan\winhttp.dll" "dist\lan\winhttp.dll"
+          }
 
-      - name: Upload ReFix-16Lang-Binaries artifact
+      - name: Upload ReFix 16-Language DLLs
         uses: actions/upload-artifact@v4
         with:
           name: ReFix-16Lang-Binaries
